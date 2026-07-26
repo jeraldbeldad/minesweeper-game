@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Sweep — Minesweeper</title>
+<style>
+  :root{
+    --panel:#1a1533;
+    --panel-deep:#0f0c20;
+    --bezel:#07050f;
+    --lcd-bg:#0c0a1e;
+    --lcd-glow:#ff4fd8;
+    --lcd-glow-dim:#7a2266;
+    --amber:#4fc3ff;
+    --danger:#ff2e88;
+    --cell:#232049;
+    --cell-hi:#312c5e;
+    --cell-flat:#0e0c1e;
+    --num-1:#5fb4ff;
+    --num-2:#7fd858;
+    --num-3:#ff8a7a;
+    --num-4:#c48bff;
+    --num-5:#ffb454;
+    --num-6:#59d6c9;
+    --num-7:#e8e8e8;
+    --num-8:#9aa39a;
+    --ink:#f1ecff;
+    --ink-dim:#9089c2;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin:0; padding:0; height:100%;
+    background: radial-gradient(120% 140% at 50% -10%, #241a3d 0%, #130f24 55%, #060510 100%);
+    color: var(--ink);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    user-select: none;
+  }
+
+  .stage {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: max(16px, env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  .brand {
+    display:flex; align-items:baseline; gap:8px; margin-top:4px;
+  }
+  .brand .mark { font-size: 22px; }
+  .brand h1 {
+    font-size: 15px; letter-spacing: 3px; text-transform: uppercase;
+    font-weight: 700; color: var(--ink-dim); margin:0;
+  }
+
+  .console {
+    width: 100%;
+    max-width: 420px;
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-deep) 100%);
+    border-radius: 22px;
+    padding: 14px 12px 18px;
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.06) inset,
+      0 -6px 18px rgba(0,0,0,0.5) inset,
+      0 18px 40px rgba(0,0,0,0.55);
+    border: 1px solid var(--bezel);
+  }
+
+  /* --- Dashboard --- */
+  .dash {
+    display:flex;
+    align-items:center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .digit-panel {
+    background: var(--lcd-bg);
+    border-radius: 8px;
+    padding: 6px 9px;
+    box-shadow: 0 2px 0 rgba(0,0,0,0.4) inset, 0 0 0 1px #1a0c1f;
+    display:flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 68px;
+  }
+  .digit-label {
+    font-size: 8px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--lcd-glow-dim); margin-bottom: 2px; font-weight:700;
+  }
+  .digit-value {
+    font-family: 'Courier New', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--lcd-glow);
+    text-shadow: 0 0 6px rgba(61,255,138,0.55), 0 0 1px rgba(61,255,138,0.8);
+    letter-spacing: 2px;
+  }
+  .digit-value.danger { color: var(--danger); text-shadow: 0 0 6px rgba(255,84,81,0.6); }
+
+  .face-btn {
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #3d3570 0%, #241d47 100%);
+    border: none;
+    box-shadow: 0 3px 0 #060512, 0 6px 10px rgba(0,0,0,0.5);
+    font-size: 26px;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+    flex-shrink:0;
+    transition: transform 0.05s ease;
+  }
+  .face-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #060512, 0 2px 4px rgba(0,0,0,0.5); }
+
+  /* --- Mode toggle --- */
+  .mode-row {
+    display:flex; gap:8px; margin-bottom: 12px;
+  }
+  .mode-btn {
+    flex:1;
+    padding: 10px 6px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.06);
+    background: var(--cell-flat);
+    color: var(--ink-dim);
+    font-size: 13px; font-weight: 700; letter-spacing: 0.5px;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    cursor: pointer;
+  }
+  .mode-btn.active {
+    background: linear-gradient(180deg, #1c3a52 0%, #12283b 100%);
+    color: var(--amber);
+    border-color: rgba(79,195,255,0.35);
+    box-shadow: 0 0 0 1px rgba(79,195,255,0.15) inset;
+  }
+  .mode-btn .hint { font-size: 10px; color: var(--ink-dim); font-weight: 500; }
+
+  /* --- Board --- */
+  .board-wrap {
+    background: transparent;
+    border-radius: 12px;
+    padding: 6px;
+  }
+  .board {
+    display: grid;
+    gap: 12px;
+    touch-action: none;
+    max-width: 360px;
+    margin: 0 auto;
+  }
+  .cell {
+    aspect-ratio: 1 / 1;
+    border-radius: 14px;
+    background: linear-gradient(180deg, var(--cell-hi) 0%, var(--cell) 100%);
+    box-shadow:
+      0 8px 0 rgba(0,0,0,0.35),
+      0 14px 20px rgba(0,0,0,0.45),
+      inset 0 1px 0 rgba(255,255,255,0.15);
+    display:flex; align-items:center; justify-content:center;
+    font-size: 15px;
+    font-weight: 800;
+    font-family: 'Courier New', monospace;
+    position: relative;
+    cursor: pointer;
+    transform: translateY(0);
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+  }
+  .cell:active {
+    transform: translateY(4px);
+    box-shadow:
+      0 2px 0 rgba(0,0,0,0.35),
+      0 4px 8px rgba(0,0,0,0.4),
+      inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .cell.revealed {
+    background: var(--cell-flat);
+    box-shadow:
+      0 3px 0 rgba(0,0,0,0.25),
+      0 6px 12px rgba(0,0,0,0.35),
+      inset 0 2px 4px rgba(0,0,0,0.5);
+    transform: translateY(3px);
+  }
+  .cell.revealed.mine { background: linear-gradient(180deg, #5a1f52 0%, #2e1030 100%); }
+  .cell.revealed.mine-hit { background: linear-gradient(180deg, var(--danger) 0%, #8a1257 100%); }
+  .cell .flag { font-size: 30px; }
+  .cell .cell-emoji { font-size: 34px; line-height: 1; }
+
+  .status-line {
+    text-align:center;
+    margin-top: 14px;
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: var(--ink-dim);
+    min-height: 18px;
+    font-weight: 600;
+  }
+  .status-line.win { color: var(--lcd-glow); }
+  .status-line.lose { color: var(--danger); }
+
+  footer { color: var(--ink-dim); font-size: 11px; letter-spacing: 0.5px; opacity: 0.6; margin-top: 4px; }
+
+  /* --- Bomb overlay --- */
+  .bomb-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    text-align: center;
+    animation: blinkBg 1.2s steps(1) infinite;
+  }
+  .bomb-overlay.show { display: flex; }
+
+  @keyframes blinkBg {
+    0%   { background-color: #e63946; }
+    20%  { background-color: #1d3fd6; }
+    40%  { background-color: #ffd60a; }
+    60%  { background-color: #2fbf4f; }
+    80%  { background-color: #f5f5f5; }
+    100% { background-color: #e63946; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bomb-overlay { animation: none; background-color: #7a1214; }
+  }
+
+  .bomb-warning-icon {
+    font-size: 56px;
+    filter: drop-shadow(0 0 10px rgba(0,0,0,0.5));
+  }
+  .bomb-video {
+    width: min(90vw, 360px);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    background: #000;
+  }
+  .bomb-video-wrap {
+    position: relative;
+    display: inline-block;
+  }
+  .bomb-video-caption {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #fff;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: clamp(18px, 5vw, 26px);
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px rgba(0,0,0,0.9), 0 0 2px #000;
+    pointer-events: none;
+  }
+  .bomb-text {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: clamp(20px, 6vw, 32px);
+    font-weight: 900;
+    color: #111;
+    background: rgba(255,255,255,0.85);
+    padding: 10px 18px;
+    border-radius: 10px;
+    letter-spacing: 0.5px;
+  }
+  .bomb-dismiss {
+    margin-top: 6px;
+    padding: 10px 22px;
+    border-radius: 999px;
+    border: none;
+    background: #111;
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="brand"><span class="mark">💣</span><h1>Sweep</h1></div>
+
+  <div class="console">
+    <div class="dash">
+      <div class="digit-panel">
+        <div class="digit-label">Mines</div>
+        <div class="digit-value" id="mineCount">010</div>
+      </div>
+      <button class="face-btn" id="resetBtn">😂</button>
+      <div class="digit-panel">
+        <div class="digit-label">Time</div>
+        <div class="digit-value" id="timer">000</div>
+      </div>
+    </div>
+
+    <div class="mode-row">
+      <button class="mode-btn active" id="digBtn">
+        ⛏️ Dig <span class="hint">tap</span>
+      </button>
+      <button class="mode-btn" id="flagBtn">
+        🚩 Flag <span class="hint">tap</span>
+      </button>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="status-line" id="status">Tap a tile to start</div>
+  </div>
+
+  <footer>Long-press a tile always flags it, regardless of mode.</footer>
+</div>
+
+<div class="bomb-overlay" id="bombOverlay">
+  <div class="bomb-warning-icon">⚠️</div>
+  <div class="bomb-video-wrap">
+    <video class="bomb-video" id="bombVideo" playsinline>
+      <!-- Replace this src with your own explosion clip (mp4/webm). -->
+      <source src="explosion.mp4" type="video/mp4">
+    </video>
+    <div class="bomb-video-caption">ENJOY THE SOUND</div>
+  </div>
+  <div class="bomb-text">Oh no, you clicked the bomb!</div>
+  <button class="bomb-dismiss" id="bombDismiss">Try Again</button>
+</div>
+
+<script>
+(function(){
+  const BOARD = { rows: 5, cols: 5, mines: 5 };
+
+  let rows, cols, mines;
+  let grid = [];          // {mine, revealed, flagged, adjacent}
+  let firstClick = true;
+  let gameOver = false;
+  let flagMode = false;
+  let timerInterval = null;
+  let elapsed = 0;
+  let revealedCount = 0;
+
+  const boardEl = document.getElementById('board');
+  const mineCountEl = document.getElementById('mineCount');
+  const timerEl = document.getElementById('timer');
+  const statusEl = document.getElementById('status');
+  const resetBtn = document.getElementById('resetBtn');
+  const digBtn = document.getElementById('digBtn');
+  const flagBtn = document.getElementById('flagBtn');
+  const bombOverlay = document.getElementById('bombOverlay');
+  const bombVideo = document.getElementById('bombVideo');
+  const bombDismiss = document.getElementById('bombDismiss');
+
+  const FACE_IDLE = '😂';
+  const FACE_WIN = '😎';
+  const FACE_LOSE = '💥';
+
+  let audioCtx = null;
+  let alarmLoopId = null;
+
+  function playAlarmBurst(){
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+
+      function note(freq, startOffset, duration, type, peakGain){
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        const t0 = now + startOffset;
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(peakGain, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + duration + 0.02);
+      }
+
+      // "digi digi dong": two quick high blips, then one lower sustained tone
+      note(1568, 0.00, 0.14, 'triangle', 0.22); // digi
+      note(1568, 0.16, 0.14, 'triangle', 0.22); // digi
+      note(784,  0.34, 0.55, 'sine',     0.28); // dong
+    } catch (e) { /* audio unavailable, ignore */ }
+  }
+
+  function startAlarmLoop(){
+    stopAlarmLoop();
+    playAlarmBurst();
+    alarmLoopId = setInterval(playAlarmBurst, 1200);
+  }
+
+  function stopAlarmLoop(){
+    if (alarmLoopId){
+      clearInterval(alarmLoopId);
+      alarmLoopId = null;
+    }
+  }
+
+  // Stop the siren if the person navigates away or closes the tab.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopAlarmLoop();
+  });
+  window.addEventListener('pagehide', stopAlarmLoop);
+
+  function showBombOverlay(){
+    bombOverlay.classList.add('show');
+    startAlarmLoop();
+    bombVideo.currentTime = 0;
+    bombVideo.muted = false;
+    bombVideo.loop = true;
+    bombVideo.play().catch(() => { /* no video file present, ignore */ });
+  }
+
+  function hideBombOverlay(){
+    bombOverlay.classList.remove('show');
+    bombVideo.pause();
+    stopAlarmLoop();
+  }
+
+  bombDismiss.addEventListener('click', () => {
+    hideBombOverlay();
+    startGame();
+  });
+
+  function pad3(n){ return String(Math.max(0, Math.min(999, n))).padStart(3,'0'); }
+
+  digBtn.addEventListener('click', () => { flagMode = false; digBtn.classList.add('active'); flagBtn.classList.remove('active'); });
+  flagBtn.addEventListener('click', () => { flagMode = true; flagBtn.classList.add('active'); digBtn.classList.remove('active'); });
+  resetBtn.addEventListener('click', startGame);
+
+  function startGame(){
+    rows = BOARD.rows; cols = BOARD.cols; mines = BOARD.mines;
+    grid = [];
+    firstClick = true;
+    gameOver = false;
+    revealedCount = 0;
+    elapsed = 0;
+    clearInterval(timerInterval);
+    timerEl.textContent = pad3(0);
+    mineCountEl.textContent = pad3(mines);
+    mineCountEl.classList.remove('danger');
+    statusEl.textContent = 'Tap a tile to start';
+    statusEl.classList.remove('win','lose');
+    resetBtn.textContent = FACE_IDLE;
+    hideBombOverlay();
+
+    for (let r = 0; r < rows; r++){
+      const row = [];
+      for (let c = 0; c < cols; c++){
+        row.push({ mine:false, revealed:false, flagged:false, adjacent:0 });
+      }
+      grid.push(row);
+    }
+
+    boardEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    boardEl.style.maxWidth = '100%';
+    renderBoard();
+  }
+
+  function placeMines(excludeR, excludeC){
+    let placed = 0;
+    while (placed < mines){
+      const r = Math.floor(Math.random()*rows);
+      const c = Math.floor(Math.random()*cols);
+      if (grid[r][c].mine) continue;
+      if (Math.abs(r-excludeR) <= 1 && Math.abs(c-excludeC) <= 1) continue;
+      grid[r][c].mine = true;
+      placed++;
+    }
+    for (let r = 0; r < rows; r++){
+      for (let c = 0; c < cols; c++){
+        if (grid[r][c].mine) continue;
+        let count = 0;
+        forEachNeighbor(r, c, (nr, nc) => { if (grid[nr][nc].mine) count++; });
+        grid[r][c].adjacent = count;
+      }
+    }
+  }
+
+  function forEachNeighbor(r, c, fn){
+    for (let dr = -1; dr <= 1; dr++){
+      for (let dc = -1; dc <= 1; dc++){
+        if (dr === 0 && dc === 0) continue;
+        const nr = r+dr, nc = c+dc;
+        if (nr>=0 && nr<rows && nc>=0 && nc<cols) fn(nr,nc);
+      }
+    }
+  }
+
+  function startTimer(){
+    timerInterval = setInterval(() => {
+      elapsed++;
+      timerEl.textContent = pad3(elapsed);
+    }, 1000);
+  }
+
+  function revealCell(r, c){
+    if (gameOver) return;
+    const cell = grid[r][c];
+    if (cell.revealed || cell.flagged) return;
+
+    if (firstClick){
+      placeMines(r, c);
+      firstClick = false;
+      startTimer();
+      statusEl.textContent = 'Defuse the field';
+    }
+
+    if (cell.mine){
+      cell.revealed = true;
+      revealedCount++;
+      endGame(false, r, c);
+      renderBoard();
+      return;
+    }
+
+    cell.revealed = true;
+    revealedCount++;
+
+    checkWin();
+    renderBoard();
+  }
+
+  function toggleFlag(r, c){
+    if (gameOver) return;
+    const cell = grid[r][c];
+    if (cell.revealed) return;
+    cell.flagged = !cell.flagged;
+    updateMineCounter();
+    renderBoard();
+  }
+
+  function updateMineCounter(){
+    let flagged = 0;
+    for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) if (grid[r][c].flagged) flagged++;
+    mineCountEl.textContent = pad3(mines - flagged);
+  }
+
+  function checkWin(){
+    const totalSafe = rows*cols - mines;
+    if (revealedCount >= totalSafe){
+      endGame(true);
+    }
+  }
+
+  function endGame(won, hitR, hitC){
+    gameOver = true;
+    clearInterval(timerInterval);
+    if (won){
+      resetBtn.textContent = FACE_WIN;
+      statusEl.textContent = `Cleared in ${pad3(elapsed)}s`;
+      statusEl.classList.add('win');
+      for (let r=0;r<rows;r++) for (let c=0;c<cols;c++){
+        if (grid[r][c].mine) grid[r][c].flagged = true;
+      }
+      updateMineCounter();
+    } else {
+      resetBtn.textContent = FACE_LOSE;
+      statusEl.textContent = 'Boom. Field lost.';
+      statusEl.classList.add('lose');
+      mineCountEl.classList.add('danger');
+      for (let r=0;r<rows;r++) for (let c=0;c<cols;c++){
+        if (grid[r][c].mine) grid[r][c].revealed = true;
+      }
+      grid[hitR][hitC].hit = true;
+      showBombOverlay();
+    }
+    renderBoard();
+  }
+
+  const REVEAL_EMOJI = '😂';
+
+  function renderBoard(){
+    boardEl.innerHTML = '';
+    for (let r = 0; r < rows; r++){
+      for (let c = 0; c < cols; c++){
+        const cell = grid[r][c];
+        const div = document.createElement('div');
+        div.className = 'cell';
+        if (cell.revealed){
+          div.classList.add('revealed');
+          if (cell.mine){
+            div.classList.add(cell.hit ? 'mine-hit' : 'mine');
+            div.textContent = cell.hit ? '💥' : '💣';
+          } else {
+            div.innerHTML = `<span class="cell-emoji">${REVEAL_EMOJI}</span>`;
+          }
+        } else if (cell.flagged){
+          div.innerHTML = `<span class="flag">🚩</span>`;
+        }
+
+        attachCellEvents(div, r, c);
+        boardEl.appendChild(div);
+      }
+    }
+  }
+
+  function attachCellEvents(div, r, c){
+    let pressTimer = null;
+    let longPressed = false;
+
+    div.addEventListener('touchstart', (e) => {
+      longPressed = false;
+      pressTimer = setTimeout(() => {
+        longPressed = true;
+        toggleFlag(r, c);
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, 380);
+    }, { passive: true });
+
+    div.addEventListener('touchend', (e) => {
+      clearTimeout(pressTimer);
+      if (longPressed) { e.preventDefault(); return; }
+      if (flagMode) toggleFlag(r, c);
+      else revealCell(r, c);
+    });
+
+    div.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true });
+
+    // mouse fallback for desktop testing
+    div.addEventListener('click', (e) => {
+      if ('ontouchstart' in window) return;
+      if (flagMode) toggleFlag(r, c);
+      else revealCell(r, c);
+    });
+    div.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      toggleFlag(r, c);
+    });
+  }
+
+  startGame();
+})();
+</script>
+</body>
+</html>
